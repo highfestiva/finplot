@@ -1,29 +1,30 @@
 #!/usr/bin/env python3
 
 import finplot as fplt
+import json
 import pandas as pd
-import requests
 
 
-# download, extract times and candles
-url = 'https://www.tensorcharts.com/tensor/binance/BTCUSDT/heatmapCandles/5min'
-data = requests.get(url).json()
-times = pd.to_datetime([e['T'] for e in data])
-candles = [(e['open'],e['close'],e['high'],e['low']) for e in data]
-df_candles = pd.DataFrame(index=times, data=candles)
+# download 15 Lighter BTC order books, one per minute (free sample from 0xArchive, no API key)
+url = 'https://0xarchive.io/samples/evaluation/data/lighter/btc/l2_checkpoints.parquet'
+df = pd.read_parquet(url).set_index('timestamp')
 
-# extract volume heatmap as a PRICE x VOLUME matrix
-orderbooks = [(e['heatmapOrderBook'] or []) for e in data]
-prices = sorted(set(prc for ob in orderbooks for prc in ob[::2]))
-vol_matrix = [[0]*len(prices) for _ in range(len(times))]
-for i,orderbook in enumerate(orderbooks):
-    for price,volume in zip(orderbook[::2],orderbook[1::2]):
-        j = prices.index(price)
-        vol_matrix[i][j] = volume
-df_volume_heatmap = pd.DataFrame(index=times, columns=prices, data=vol_matrix)
+# extract volume heatmap as a TIME x PRICE matrix, 20 dollars per step
+step = 20
+low = df['mid_price'].mean()//step*step - 600
+high = low + 1200
+books = []
+for bids,asks in zip(df['bids'], df['asks']):
+    ob = pd.DataFrame(json.loads(bids)+json.loads(asks), columns=['price','volume'])
+    ob = ob[(ob['price']>=low) & (ob['price']<high)]
+    books.append(ob.groupby(ob['price']//step*step)['volume'].sum())
+prices = range(int(high)-step, int(low)-step, -step)
+df_volume_heatmap = pd.DataFrame(books, index=df.index).reindex(columns=prices).fillna(0)
 
 # plot
-fplt.create_plot('Binance BTC 15m orderbook heatmap')
-fplt.candlestick_ochl(df_candles)
-fplt.heatmap(df_volume_heatmap, filter_limit=0.1, whiteout=0.1)
+colmap = fplt.ColorMap([0.0, 0.5, 1.0], [[225,235,250], [90,140,220], [10,30,110]])
+fplt.create_plot('Lighter BTC 1m orderbook heatmap')
+fplt.plot(df['mid_price'], color='#f60', width=3, legend='Mid price')
+fplt.heatmap(df_volume_heatmap, rect_size=1, colmap=colmap, colcurve=lambda x: x*x)
+fplt.set_y_range(low, high)
 fplt.show()
