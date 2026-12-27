@@ -2443,14 +2443,20 @@ def _set_datasrc(ax, datasrc, addcols=True):
             viewbox.set_datasrc(datasrc) # for mwheel zoom-scaling
             _set_x_limits(ax, datasrc)
         else:
-            t0 = viewbox.datasrc.x.loc[0]
+            old_times = viewbox.datasrc.x
             if addcols:
                 viewbox.datasrc.addcols(datasrc)
             else:
                 viewbox.datasrc.df = datasrc.df
-            # check if we need to re-render previous plots due to changed indices
-            indices_updated = viewbox.datasrc.timebased() and t0 != viewbox.datasrc.x.loc[0]
-            for item in ax.items:
+            # An outer join can insert dates inside the existing window, not
+            # just before its first bar. Appending dates leaves old indices intact.
+            new_times = viewbox.datasrc.x
+            indices_updated = viewbox.datasrc.timebased() and (
+                old_times.iloc[0] != new_times.iloc[0]
+                or (addcols and viewbox.x_indexed and not old_times.equals(new_times.iloc[:len(old_times)]))
+            )
+            # Repainting a candle item removes and re-adds it to ax.items.
+            for item in tuple(ax.items):
                 if hasattr(item, 'datasrc') and not item.datasrc.standalone:
                     item.datasrc.set_df(viewbox.datasrc.df) # every plot here now has the same time-frame
                     if indices_updated:
