@@ -2253,7 +2253,11 @@ def _ax_overlay(ax, scale=0.25, yaxis=False):
     if yaxis and isinstance(axo.vb.win, pg.GraphicsLayoutWidget):
         axi = _create_axis(pos='y', vb=axo.vb, orientation='left')
         axo.setAxisItems({'left': axi})
-        axo.vb.win.addItem(axi, row=0, col=0)
+        # Use the pane's actual row rather than stacking all left axes at
+        # the top of the window. The default layout reserves column 0.
+        win = axo.vb.win
+        row, col = win.ci.items.get(ax, [(ax.win_index, 1)])[0]
+        win.addItem(axi, row=row, col=max(0, col - 1))
     ax.vb.sigResized.connect(updateView)
     overlay_axs.append(axo)
     ax.axos.append(axo)
