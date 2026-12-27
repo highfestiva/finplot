@@ -452,8 +452,9 @@ class PandasDataSource:
         for col in df.columns:
             if col not in output_df.columns:
                 output_df[col] = df[col]
-        # if neccessary, cut out unwanted data
-        if len(input_df) > 0 and len(df) > 0:
+        # Only the primary series owns the shared time window. An overlay
+        # can supply a short/sparse snapshot without trimming the other plots.
+        if self.col_data_offset == 1 and len(input_df) > 0 and len(df) > 0:
             start_idx = end_idx = None
             if input_df.index[0] > df.index[0]:
                 start_idx = 0
