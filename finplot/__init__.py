@@ -712,6 +712,13 @@ class FinLegendItem(pg.LegendItem):
         self.border_color = border_color
         self.fill_color = fill_color
 
+    def event(self, event):
+        handled = super().event(event)
+        if event.type() == QtCore.QEvent.Type.LayoutRequest and self.size is None:
+            # A shorter label lowers the layout hint but Qt does not shrink the widget.
+            self.adjustSize()
+        return handled
+
     def paint(self, p, *args):
         p.setPen(pg.mkPen(self.border_color))
         p.setBrush(pg.mkBrush(self.fill_color))
